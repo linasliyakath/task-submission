@@ -1,6 +1,3 @@
-
-A detailed, plain-English explanation of everything fixed and built in this project.
-
 ---
 
 ## Part A — Bug Fixes
