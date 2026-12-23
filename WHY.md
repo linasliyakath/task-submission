@@ -1,4 +1,3 @@
-# WHY.md
 
 ## Part A — Bug fixes
 
