@@ -1,46 +1,62 @@
 # WHY.md
 
-Short answers. Refer to your own files.
+## Part A — Bug fixes
 
-## Part A — what caused each bug
+1. **Compact view console error** (`components/TicketTable.tsx`)
+   - **Cause:** `useState` read `localStorage` during the first render using `typeof window !== 'undefined'`. The server rendered `'comfortable'`, while the browser rendered `'compact'`, causing a hydration mismatch.
+   - **Fix:** Default to `'comfortable'` for both server and initial client render, then read `localStorage` inside `useEffect` after mount.
 
-1. **Compact view console error** (`components/TicketTable.tsx`):
-   `useState` read `localStorage.getItem('density')` inside a `typeof window !== 'undefined'` check. On the server `window` is undefined so it rendered `'comfortable'` (`Compact view`), while on the client's first render it read `'compact'` (`Comfortable view`). That HTML mismatch triggered a React hydration error. Fixed by defaulting to `'comfortable'` and reading `localStorage` inside `useEffect` after mount.
+2. **Quick search showing older results** (`components/SearchBox.tsx`)
+   - **Cause:** Each keystroke sent a `fetch('/api/search?q=...')` without cancelling older requests, so a slower earlier response could overwrite newer results.
+   - **Fix:** Added an `AbortController` cleanup in `useEffect` so changing `q` aborts the previous request.
 
-2. **Quick search showing older results** (`components/SearchBox.tsx`):
-   Every keystroke fired a `fetch('/api/search?q=...')` with no cancellation. When an earlier request (e.g. `upgrade`) resolved after a newer one (e.g. `upgrades`), it overwrote the dropdown with stale results. Fixed with `AbortController` in `useEffect` cleanup so changing `q` aborts the previous request.
+3. **Status reverting after reload** (`app/tickets/actions.ts`, `components/StatusSelect.tsx`)
+   - **Cause:** `updateStatus` sent `PATCH` without revalidating Next.js's cached tickets, and `StatusSelect` used uncontrolled `defaultValue` with no error handling.
+   - **Fix:** Revalidate ticket routes after `PATCH`, return `{ error: string | null }`, switch `StatusSelect` to controlled `value`, and revert with an error message if saving fails.
 
-3. **Status reverting after reload** (`app/tickets/actions.ts`, `components/StatusSelect.tsx`):
-   `updateStatus` sent `PATCH /tickets/:id` without invalidating Next.js's cached ticket data (`cacheTag('tickets')`), so reloads kept showing stale data. `StatusSelect` also used an uncontrolled `defaultValue` and ignored errors. Fixed by revalidating routes in `updateStatus` (and returning `{ error: string | null }`), switching `StatusSelect` to controlled `value`, and reverting to the previous status with an error message if saving fails.
+4. **Viewer seeing platform tickets** (`app/api/search/route.ts`, `lib/tickets.ts`)
+   - **Cause:** The in-memory `Map` cache in `/api/search` used only `q` as the key (not the user/team), and `lib/tickets.ts` used a shared `'use cache'`.
+   - **Fix:** Removed the shared `Map` cache and `'use cache'` from user-scoped ticket fetches so every request runs as the logged-in user.
 
-4. **Viewer seeing platform tickets** (`app/api/search/route.ts`, `lib/tickets.ts`):
-   The in-memory `cache` `Map` in `app/api/search/route.ts` used only `q` as the key—not the user or team—so results cached for a `platform` user leaked to a `billing` user searching the same word. `lib/tickets.ts` also used a shared `'use cache'` for ticket reads. Fixed by removing the shared `Map` cache and `'use cache'` from user-scoped ticket fetches so every request runs strictly as the logged-in user.
+5. **API token handling & sidebar badge stuck on "–"** (`lib/api.ts`, `lib/server-api.ts`, `components/InboxBadge.tsx`, `app/api/inbox-count/route.ts`)
+   - **Cause:** `NEXT_PUBLIC_API_TOKEN` exposed the API token to browser JS. `InboxBadge` also called the external API directly, which failed CORS and was swallowed by `.catch()`.
+   - **Fix:** Removed `NEXT_PUBLIC_API_TOKEN`, kept tokens server-side in `HttpOnly` cookies, and added a same-origin proxy route at `/api/inbox-count`.
 
-5. **API token / sidebar badge** (`lib/api.ts`, `lib/server-api.ts`, `components/InboxBadge.tsx`, `app/api/inbox-count/route.ts`):
-   The prototype stored its token in `NEXT_PUBLIC_API_TOKEN`, which Next.js bundles into client-side JavaScript so anyone can steal it from DevTools. Fixed by removing `NEXT_PUBLIC_API_TOKEN` and keeping all tokens server-side in `HttpOnly` cookies via `lib/server-api.ts`. The sidebar badge was stuck on `"–"` because `InboxBadge` called the external API directly from the browser, which failed CORS and was swallowed by `.catch()`. Fixed by adding a same-origin proxy route at `app/api/inbox-count/route.ts`.
+## Part B — Authentication
 
-## Questions
+1. **Login page** (`app/login/page.tsx`, `app/login/actions.ts`)
+   - Plain HTML `<form action={login}>` (works without JavaScript). Wrong credentials redirect back to `/login?error=invalid&next=...` with a visible error message.
 
-1. **Which components use `'use client'`, and why can't each run on the server?**
-   - `components/TicketTable.tsx` — uses `useState`/`useEffect` and `localStorage` for compact/comfortable density.
-   - `components/SearchBox.tsx` — handles `onChange`, local input state, and `AbortController` fetch for the live Quick search dropdown.
-   - `components/InboxBadge.tsx` — polls `/api/inbox-count` every 15 seconds with `setInterval`.
-   - `components/StatusSelect.tsx` — handles `onChange`, controlled `value`, `useTransition`, and error rollback when changing status.
-   - `components/TicketFilters.tsx` — handles debounced typing, `useSearchParams()`, and `router.push()` for URL filters and Back/Forward history.
-   - `app/tickets/error.tsx` and `app/tickets/[id]/error.tsx` — Next.js Error Boundaries must be Client Components to render the **Try again** button (`reset()` + `router.refresh()`).
+2. **`HttpOnly` cookies** (`lib/server-api.ts`)
+   - `access_token` and `refresh_token` are stored in `HttpOnly` cookies (`sameSite: 'lax'`, `secure` in production), so browser JS cannot read them.
 
-2. **Where do refreshed tokens get written to cookies, and why there?**
-   - In `proxy.ts` for page navigations: Server Components cannot mutate cookies during rendering, so `proxy.ts` checks JWT expiry before the page renders, rotates the tokens, writes the new `HttpOnly` cookies to the `NextResponse`, and forwards the updated `cookie` header to the Server Component.
-   - In `lib/server-api.ts` (`serverApi()`) for Route Handlers and Server Actions: those runtimes can call `store.set(...)` on `cookies()` directly.
+3. **Route protection** (`proxy.ts`)
+   - Redirects logged-out requests on any page except `/login` to `/login?next=<pathname + search>`. After login, `safeNext()` sends the user back to that exact internal URL.
 
-3. **Three requests get `token_expired` at the same moment. What does your code do, step by step?**
-   1. Request A calls `refreshTokens(refreshToken)` in `lib/server-api.ts`. No entry exists in `pendingRefreshes`, so it starts **one** `POST /auth/refresh` request and stores that `Promise` in `pendingRefreshes` keyed by the old `refreshToken`.
-   2. Requests B and C call `refreshTokens(refreshToken)` with the same old token. Both find the existing `Promise` in `pendingRefreshes` and **await it** instead of calling `/auth/refresh` again.
-   3. When the single refresh call resolves with the new `{ accessToken, refreshToken }`, all three requests receive the same new pair, retry their API call with the new `accessToken`, and (where allowed) update the `HttpOnly` cookies.
-   4. `finally()` keeps the entry in `pendingRefreshes` for 10 seconds so slightly staggered requests carrying the same stale cookie still reuse the new token pair instead of revoking the session.
+4. **Per-user API calls & silent token refresh** (`lib/server-api.ts`, `proxy.ts`)
+   - All server code and `/api/*` routes call the API through `serverApi()` using the logged-in user's token.
+   - `proxy.ts` checks JWT expiry before rendering pages and refreshes expired access tokens silently.
+   - A `pendingRefreshes` `Map` ensures concurrent expired-token requests share **one** `POST /auth/refresh` call (kept for 10 s so staggered requests reuse the new token pair instead of revoking the session).
 
-4. **What didn't you finish, and what would you do next?**
-   - No automated test suite yet for concurrent 60-second refresh rotation (only manual/browser verification).
-   - No reports page (`/reports/team-stats` API-key endpoint wasn't part of the starter or Parts A–C).
-   - In `TicketTable`, the **Status** pill updates once the Server Action finishes rather than using `useOptimistic` for instant row feedback.
-   - Next, I would add an automated integration test for concurrent refresh requests and exclude `/.well-known/` from `proxy.ts`'s matcher.
+5. **Sidebar user & logout** (`app/layout.tsx`, `app/login/actions.ts`)
+   - Shows the signed-in user's name, role, and team inside `<Suspense>`, plus a **Log out** button that calls `POST /auth/logout`, clears cookies, and redirects to `/login`.
+
+6. **Viewer role enforcement** (`app/tickets/page.tsx`, `components/TicketTable.tsx`, `app/tickets/actions.ts`)
+   - Hides the **Change** column for viewers and checks `user.role === 'agent'` on the server inside `updateStatus`, returning `{ error: 'Viewers cannot change ticket status.' }` if called directly.
+
+## Part C — Features
+
+1. **URL-driven filters & debounced search** (`components/TicketFilters.tsx`, `app/tickets/page.tsx`)
+   - Status filter (`All`, `Open`, `In progress`, `Resolved`, `Closed`) and search box live in the URL (`?status=open&q=login`).
+   - Uses `router.push()` so Back/Forward works, debounces typing by 300 ms, and fetches the filtered list on the server.
+
+2. **Ticket detail page** (`app/tickets/[id]/page.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx`)
+   - Shows title, status, priority, category, assignee, description, and status change (for agents).
+   - Has a loading state, an error state with a working **Try again** button (`router.refresh()` + `reset()`), and a 404 page for unknown or other-team tickets.
+   - Streams related tickets (`/tickets/:id/related`, ~3 s) inside a separate `<Suspense>` boundary so it does not hold up the rest of the page.
+
+## Unfinished / Next steps
+
+- No automated test suite yet for concurrent 60-second refresh rotation.
+- No reports page (`/reports/team-stats` API-key endpoint was not part of Parts A–C).
+- Optional `useOptimistic` update for the **Status** pill in `TicketTable` while a save is in flight.
