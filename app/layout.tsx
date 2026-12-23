@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
+import { io } from 'next/cache'
 import { getCurrentUser } from '@/lib/server-api'
 import { getCategories } from '@/lib/tickets'
 import { logout } from './login/actions'
@@ -50,6 +51,7 @@ async function CategoryList() {
 }
 
 async function UserInfo() {
+  await io()
   const user = await getCurrentUser()
   if (!user) {
     return <p className="muted">Not signed in</p>
