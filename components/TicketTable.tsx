@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Ticket } from '@/lib/types'
 import { StatusSelect } from './StatusSelect'
 import { StatusPill } from './StatusPill'
@@ -10,11 +10,14 @@ type Density = 'comfortable' | 'compact'
 
 export function TicketTable({ tickets }: { tickets: Ticket[] }) {
   // Remember the user's preferred density between visits.
-  const [density, setDensity] = useState<Density>(() =>
-    typeof window !== 'undefined'
-      ? ((localStorage.getItem('density') as Density) ?? 'comfortable')
-      : 'comfortable',
-  )
+  const [density, setDensity] = useState<Density>('comfortable')
+
+  useEffect(() => {
+    const saved = localStorage.getItem('density')
+    if (saved === 'compact' || saved === 'comfortable') {
+      setDensity(saved)
+    }
+  }, [])
 
   function toggle() {
     const next = density === 'compact' ? 'comfortable' : 'compact'
