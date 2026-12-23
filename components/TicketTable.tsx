@@ -8,7 +8,7 @@ import { StatusPill } from './StatusPill'
 
 type Density = 'comfortable' | 'compact'
 
-export function TicketTable({ tickets }: { tickets: Ticket[] }) {
+export function TicketTable({ tickets, canEdit = true }: { tickets: Ticket[]; canEdit?: boolean }) {
   // Remember the user's preferred density between visits.
   const [density, setDensity] = useState<Density>('comfortable')
 
@@ -39,7 +39,7 @@ export function TicketTable({ tickets }: { tickets: Ticket[] }) {
             <th>Category</th>
             <th>Priority</th>
             <th>Status</th>
-            <th>Change</th>
+            {canEdit && <th>Change</th>}
           </tr>
         </thead>
         <tbody>
@@ -50,7 +50,7 @@ export function TicketTable({ tickets }: { tickets: Ticket[] }) {
               <td>{t.category.name}</td>
               <td>{t.priority}</td>
               <td><StatusPill status={t.status} /></td>
-              <td><StatusSelect id={t.id} status={t.status} /></td>
+              {canEdit && <td><StatusSelect id={t.id} status={t.status} /></td>}
             </tr>
           ))}
         </tbody>

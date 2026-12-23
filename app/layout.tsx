@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
+import { getCurrentUser } from '@/lib/server-api'
 import { getCategories } from '@/lib/tickets'
+import { logout } from './login/actions'
 import { InboxBadge } from '@/components/InboxBadge'
 import './globals.css'
 
@@ -25,8 +27,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <CategoryList />
             </Suspense>
             <h2>Signed in as</h2>
-            {/* TODO(auth): show the real user and a logout button */}
-            <p className="muted">Dev agent (static token)</p>
+            <Suspense fallback={<p className="muted">Loading…</p>}>
+              <UserInfo />
+            </Suspense>
           </aside>
           <main className="main">{children}</main>
         </div>
@@ -43,5 +46,23 @@ async function CategoryList() {
         <li key={c.id} className="muted">{c.name}</li>
       ))}
     </ul>
+  )
+}
+
+async function UserInfo() {
+  const user = await getCurrentUser()
+  if (!user) {
+    return <p className="muted">Not signed in</p>
+  }
+  return (
+    <div style={{ display: 'grid', gap: 8 }}>
+      <p style={{ margin: 0 }}>{user.name}</p>
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>
+        {user.role} · {user.team}
+      </p>
+      <form action={logout}>
+        <button type="submit">Log out</button>
+      </form>
+    </div>
   )
 }

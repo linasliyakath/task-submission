@@ -1,12 +1,6 @@
-// Shared helpers for talking to the ticket API.
-// Used by server components, server actions, route handlers and client components.
+// Shared types/helpers for ticket status labels (safe for client and server).
 
 import type { TicketStatus } from './types'
-
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
-
-// TODO(auth): temporary token until login exists
-const TOKEN = process.env.NEXT_PUBLIC_API_TOKEN
 
 export class ApiError extends Error {
   constructor(
@@ -16,22 +10,6 @@ export class ApiError extends Error {
   ) {
     super(message)
   }
-}
-
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${TOKEN}`,
-      ...init.headers,
-    },
-  })
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(res.status, body.error ?? 'unknown', body.message ?? res.statusText)
-  }
-  return res.json() as Promise<T>
 }
 
 export const STATUS_OPTIONS: { value: TicketStatus; label: string }[] = [
