@@ -12,6 +12,12 @@ export async function getTicket(id: number) {
   return serverApi<TicketDetail>(`/tickets/${id}`)
 }
 
+export async function getRelatedTickets(id: number) {
+  return serverApi<{ items: { id: number; title: string; status: TicketDetail['status'] }[] }>(
+    `/tickets/${id}/related`,
+  )
+}
+
 export async function getCategories() {
   return publicApi<{ items: Category[] }>('/meta/categories')
 }
