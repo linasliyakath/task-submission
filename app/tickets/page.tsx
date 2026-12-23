@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { io } from 'next/cache'
 import { getCurrentUser } from '@/lib/server-api'
 import { getTickets } from '@/lib/tickets'
 import { SearchBox } from '@/components/SearchBox'
@@ -20,6 +21,7 @@ export default function TicketsPage() {
 }
 
 async function TicketList() {
+  await io()
   const [page, user] = await Promise.all([getTickets(), getCurrentUser()])
   return <TicketTable tickets={page.items} canEdit={user?.role === 'agent'} />
 }
