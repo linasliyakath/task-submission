@@ -13,9 +13,16 @@ export function SearchBox() {
       setResults([])
       return
     }
-    fetch(`/api/search?q=${encodeURIComponent(q)}`)
+    const controller = new AbortController()
+
+    fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: controller.signal })
       .then((res) => res.json())
       .then((data) => setResults(data.items ?? []))
+      .catch((err) => {
+        if (err.name !== 'AbortError') setResults([])
+      })
+
+    return () => controller.abort()
   }, [q])
 
   return (
